@@ -34,7 +34,7 @@ static void setMallocThreshold() {
 #endif
 }
 
-CHyprlock::CHyprlock(const std::string& wlDisplay, const bool immediateRender, const int graceSeconds) {
+CHyprlock::CHyprlock(const std::string& wlDisplay, const bool immediateRender, const int graceSeconds, const std::optional<int64_t> suspendTimeout) {
     setMallocThreshold();
 
     m_sWaylandState.display = wl_display_connect(wlDisplay.empty() ? nullptr : wlDisplay.c_str());
@@ -49,6 +49,9 @@ CHyprlock::CHyprlock(const std::string& wlDisplay, const bool immediateRender, c
 
     static const auto IMMEDIATERENDER = g_pConfigManager->getValue<Hyprlang::INT>("general:immediate_render");
     m_bImmediateRender                = immediateRender || *IMMEDIATERENDER;
+
+    static const auto SUSPENDTIMEOUT = g_pConfigManager->getValue<Hyprlang::INT>("general:suspend_timeout");
+    m_suspendTimeout                 = std::chrono::milliseconds{1000 * suspendTimeout.value_or(*SUSPENDTIMEOUT)};
 
     const auto CURRENTDESKTOP = getenv("XDG_CURRENT_DESKTOP");
     const auto SZCURRENTD     = std::string{CURRENTDESKTOP ? CURRENTDESKTOP : ""};
@@ -293,6 +296,8 @@ void CHyprlock::run() {
                 makeShared<CCZwlrScreencopyManagerV1>((wl_proxy*)wl_registry_bind((wl_registry*)r->resource(), name, &zwlr_screencopy_manager_v1_interface, 3));
         else if (IFACE == wl_shm_interface.name)
             m_sWaylandState.shm = makeShared<CCWlShm>((wl_proxy*)wl_registry_bind((wl_registry*)r->resource(), name, &wl_shm_interface, 1));
+        else if (IFACE == ext_idle_notifier_v1_interface.name)
+            m_sWaylandState.idleNotifier = makeShared<CCExtIdleNotifierV1>((wl_proxy*)wl_registry_bind((wl_registry*)r->resource(), name, &ext_idle_notifier_v1_interface, 1));
         else
             return;
 
@@ -336,6 +341,35 @@ void CHyprlock::run() {
     g_pAuth->start();
 
     Debug::log(LOG, "Running on {}", m_sCurrentDesktop);
+
+    if (m_suspendTimeout.count() != 0) {
+        if (!m_sWaylandState.idleNotifier) {
+            Debug::log(ERR, "Couldn't bind to ext-idle-notifier-v1");
+            exit(1);
+        }
+
+        Debug::log(LOG, "Setting up suspend-on-idle with timeout = {}", m_suspendTimeout);
+
+        struct SIdler {
+            std::shared_ptr<sdbus::IConnection> dbusConn;
+            std::shared_ptr<sdbus::IProxy>      login;
+
+            SIdler() {
+                // this is slightly stupid but we'll just redo everything
+                dbusConn = sdbus::createSystemBusConnection();
+                login    = sdbus::createProxy(*dbusConn, sdbus::ServiceName{"org.freedesktop.login1"}, sdbus::ObjectPath{"/org/freedesktop/login1"});
+            }
+
+            void suspend() const {
+                Debug::log(LOG, "Suspending at time {}", std::chrono::system_clock::now());
+                login->callMethod(sdbus::MethodName{"Suspend"}).onInterface("org.freedesktop.login1.Manager").withArguments(false).storeResultsTo();
+            }
+        };
+
+        m_sWaylandState.idleNotification =
+            makeShared<CCExtIdleNotificationV1>(m_sWaylandState.idleNotifier->sendGetIdleNotification((uint32_t)m_suspendTimeout.count(), g_pSeatManager->m_pSeat->proxy()));
+        m_sWaylandState.idleNotification->setIdled([idler = SIdler{}](CCExtIdleNotificationV1* notification) { idler.suspend(); });
+    }
 
     if (!g_pHyprlock->m_bImmediateRender) {
         // Gather background resources and screencopy frames before locking the screen.

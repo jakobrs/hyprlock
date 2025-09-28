@@ -10,7 +10,9 @@
 #include "Output.hpp"
 #include "Seat.hpp"
 #include "CursorShape.hpp"
+#include "ext-idle-notify-v1.hpp"
 #include "Timer.hpp"
+#include <chrono>
 #include <memory>
 #include <vector>
 #include <condition_variable>
@@ -29,7 +31,7 @@ struct SDMABUFModifier {
 
 class CHyprlock {
   public:
-    CHyprlock(const std::string& wlDisplay, const bool immediateRender, const int gracePeriod);
+    CHyprlock(const std::string& wlDisplay, const bool immediateRender, const int gracePeriod, const std::optional<int64_t> suspendTimeout);
     ~CHyprlock();
 
     void                       run();
@@ -89,6 +91,8 @@ class CHyprlock {
 
     bool                             m_bImmediateRender = false;
 
+    std::chrono::milliseconds        m_suspendTimeout  = {};
+
     std::string                      m_sCurrentDesktop = "";
 
     //
@@ -123,14 +127,16 @@ class CHyprlock {
 
   private:
     struct {
-        wl_display*                      display     = nullptr;
-        SP<CCWlRegistry>                 registry    = nullptr;
-        SP<CCExtSessionLockManagerV1>    sessionLock = nullptr;
-        SP<CCWlCompositor>               compositor  = nullptr;
-        SP<CCWpFractionalScaleManagerV1> fractional  = nullptr;
-        SP<CCWpViewporter>               viewporter  = nullptr;
-        SP<CCZwlrScreencopyManagerV1>    screencopy  = nullptr;
-        SP<CCWlShm>                      shm         = nullptr;
+        wl_display*                      display          = nullptr;
+        SP<CCWlRegistry>                 registry         = nullptr;
+        SP<CCExtSessionLockManagerV1>    sessionLock      = nullptr;
+        SP<CCWlCompositor>               compositor       = nullptr;
+        SP<CCWpFractionalScaleManagerV1> fractional       = nullptr;
+        SP<CCWpViewporter>               viewporter       = nullptr;
+        SP<CCZwlrScreencopyManagerV1>    screencopy       = nullptr;
+        SP<CCWlShm>                      shm              = nullptr;
+        SP<CCExtIdleNotifierV1>          idleNotifier     = nullptr;
+        SP<CCExtIdleNotificationV1>      idleNotification = nullptr;
     } m_sWaylandState;
 
     struct {

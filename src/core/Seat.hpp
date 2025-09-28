@@ -18,6 +18,7 @@ class CSeatManager {
     SP<CCWlKeyboard>   m_pKeeb;
     SP<CCWlPointer>    m_pPointer;
     SP<CCWlTouch>      m_pTouch;
+    SP<CCWlSeat>       m_pSeat;
 
     UP<CCursorShape>   m_pCursorShape;
 
@@ -25,9 +26,6 @@ class CSeatManager {
     xkb_keymap*        m_pXKBKeymap       = nullptr;
     xkb_state*         m_pXKBState        = nullptr;
     xkb_compose_state* m_pXKBComposeState = nullptr;
-
-  private:
-    SP<CCWlSeat> m_pSeat;
 };
 
 inline UP<CSeatManager> g_pSeatManager = makeUnique<CSeatManager>();

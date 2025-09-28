@@ -151,6 +151,7 @@ protocolnew("staging/fractional-scale" "fractional-scale-v1" false)
 protocolnew("stable/viewporter" "viewporter" false)
 protocolnew("staging/cursor-shape" "cursor-shape-v1" false)
 protocolnew("stable/tablet" "tablet-v2" false)
+protocolnew("staging/ext-idle-notify" "ext-idle-notify-v1" false)
 
 # Installation
 install(TARGETS hyprlock)

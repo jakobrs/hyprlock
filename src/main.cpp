@@ -4,6 +4,7 @@
 #include "helpers/Log.hpp"
 #include "core/AnimationManager.hpp"
 #include <cstddef>
+#include <optional>
 #include <string_view>
 
 void help() {
@@ -14,6 +15,7 @@ void help() {
                  "  -c FILE, --config FILE   - Specify config file to use\n"
                  "  --display NAME           - Specify the Wayland display to connect to\n"
                  "  --grace SECONDS          - Set grace period in seconds before requiring authentication\n"
+                 "  --suspend-after SECONDS  - Suspend after given number of seconds of inactivity\n"
                  "  --immediate-render       - Do not wait for resources before drawing the background\n"
                  "  --no-fade-in             - Disable the fade-in animation when the lock screen appears\n"
                  "  -V, --version            - Show version information\n"
@@ -43,11 +45,12 @@ int main(int argc, char** argv, char** envp) {
     bool                     immediateRender = false;
     bool                     noFadeIn        = false;
     int                      graceSeconds    = 0;
+    std::optional<int64_t>   suspendTimeout  = std::nullopt;
 
     std::vector<std::string> args(argv, argv + argc);
 
     for (std::size_t i = 1; i < args.size(); ++i) {
-        const std::string arg = argv[i];
+        const std::string& arg = args[i];
 
         if (arg == "--help" || arg == "-h") {
             help();
@@ -92,6 +95,20 @@ int main(int argc, char** argv, char** envp) {
             } else
                 return 1;
 
+        } else if (arg == "--suspend-after" && i + 1 < (std::size_t)argc) {
+            if (auto value = parseArg(args, arg, i); value) {
+                try {
+                    suspendTimeout = std::stoi(*value);
+                    if (suspendTimeout < 0) {
+                        std::println(stderr, "Error: Suspend timeout must be non-negative.");
+                        return 1;
+                    }
+                } catch (const std::exception&) {
+                    std::println(stderr, "Error: Invalid suspend timeout: {}", *value);
+                    return 1;
+                }
+            } else
+                return 1;
         } else if (arg == "--immediate") {
             graceSeconds = 0;
             Debug::log(WARN, R"("--immediate" is deprecated. Use the "--grace" option instead.)");
@@ -128,7 +145,7 @@ int main(int argc, char** argv, char** envp) {
         g_pConfigManager->m_AnimationTree.setConfigForNode("fadeIn", false, 0.f, "default");
 
     try {
-        g_pHyprlock = makeUnique<CHyprlock>(wlDisplay, immediateRender, graceSeconds);
+        g_pHyprlock = makeUnique<CHyprlock>(wlDisplay, immediateRender, graceSeconds, suspendTimeout);
         g_pHyprlock->run();
     } catch (const std::exception& ex) {
         Debug::log(CRIT, "Hyprlock threw: {}", ex.what());
